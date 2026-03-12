@@ -74,7 +74,7 @@ export const paymentAPI = {
 };
 
 export const aiAPI = {
-  analyseSymptoms: (symptoms) => api.post('/ai/symptoms', { symptoms }),
+  analyseSymptoms: (data) => api.post('/ai/symptoms', data),
   chat:            (message, history) => api.post('/ai/chat', { message, history }),
   analyseReport:   (reportId, fileUrl) => api.post('/ai/analyse-report', { reportId, fileUrl }),
   checkDrugs:      (drugs) => api.post('/ai/drug-interaction', { drugs }),

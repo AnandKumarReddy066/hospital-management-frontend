@@ -73,8 +73,8 @@ function QueueTracker({ upcomingAppt }) {
         <Icons.Clock /> Live Queue Tracker
       </h3>
       <div className="mb-4">
-        <p className="text-sm font-medium text-slate-800">Assigned Doctor: Dr. {upcomingAppt.doctorId.name?.last || 'Unknown'}</p>
-        <p className="text-xs text-slate-500">Time: {upcomingAppt.time.start} | Token: {upcomingAppt.queuePosition || '--'}</p>
+        <p className="text-sm font-medium text-slate-800">Assigned Doctor: Dr. {upcomingAppt.doctor?.name?.last || 'Unknown'}</p>
+        <p className="text-xs text-slate-500">Time: {upcomingAppt.time?.start} | Token: {upcomingAppt.queuePosition || '--'}</p>
       </div>
       
       {queueData ? (
@@ -95,13 +95,57 @@ function QueueTracker({ upcomingAppt }) {
   );
 }
 
+// Mock doctors fallback for when there are no backend doctor records yet
+const MOCK_DOCTORS = {
+  'Cardiology':       [{ name: 'Dr. Arjun Reddy',   spec: 'Interventional Cardiologist', exp: 14, fee: 800, rating: 4.9 }, { name: 'Dr. Sunita Verma',  spec: 'General Cardiologist',         exp: 9,  fee: 600, rating: 4.7 }],
+  'Neurology':        [{ name: 'Dr. Vikram Nair',    spec: 'Neurologist',                 exp: 11, fee: 750, rating: 4.8 }, { name: 'Dr. Deepa Iyer',    spec: 'Neuro Surgeon',                exp: 16, fee: 900, rating: 4.9 }],
+  'Orthopedics':      [{ name: 'Dr. Raman Das',      spec: 'Orthopedic Surgeon',          exp: 12, fee: 700, rating: 4.6 }, { name: 'Dr. Preethi Singh', spec: 'Sports Medicine',              exp: 8,  fee: 650, rating: 4.7 }],
+  'General Medicine': [{ name: 'Dr. Suresh Kumar',   spec: 'General Physician',           exp: 10, fee: 400, rating: 4.5 }, { name: 'Dr. Lalitha Devi',  spec: 'Family Medicine',              exp: 7,  fee: 350, rating: 4.6 }],
+  'Pediatrics':       [{ name: 'Dr. Kavya Menon',    spec: 'Pediatrician',                exp: 9,  fee: 500, rating: 4.8 }, { name: 'Dr. Harish Babu',   spec: 'Child Specialist',             exp: 13, fee: 550, rating: 4.9 }],
+  'Gynecology':       [{ name: 'Dr. Anjali Sharma',  spec: 'Gynecologist',                exp: 15, fee: 700, rating: 4.9 }, { name: 'Dr. Meena Rao',     spec: 'Obs & Gynaecology',            exp: 11, fee: 650, rating: 4.8 }],
+  'Dermatology':      [{ name: 'Dr. Pooja Aggarwal', spec: 'Dermatologist',               exp: 8,  fee: 600, rating: 4.7 }, { name: 'Dr. Kiran Bhat',    spec: 'Cosmetology & Skin',           exp: 6,  fee: 550, rating: 4.6 }],
+  'Psychiatry':       [{ name: 'Dr. Anil Mathew',    spec: 'Psychiatrist',                exp: 13, fee: 750, rating: 4.8 }, { name: 'Dr. Sangeeta Rao',  spec: 'Clinical Psychologist',        exp: 9,  fee: 650, rating: 4.7 }],
+  'ENT':              [{ name: 'Dr. Gopal Rao',      spec: 'ENT Specialist',              exp: 11, fee: 500, rating: 4.7 }, { name: 'Dr. Rekha Nair',    spec: 'Head & Neck Surgeon',          exp: 14, fee: 600, rating: 4.8 }],
+  'Ophthalmology':    [{ name: 'Dr. Lakshmi Pillai', spec: 'Ophthalmologist',             exp: 12, fee: 600, rating: 4.9 }, { name: 'Dr. Mohan Das',     spec: 'Retina Specialist',            exp: 10, fee: 700, rating: 4.8 }],
+  'Emergency':        [{ name: 'Dr. Rajesh Kumar',   spec: 'Emergency Medicine',          exp: 8,  fee: 300, rating: 4.6 }, { name: 'Dr. Anitha Bose',   spec: 'Trauma & Critical Care',       exp: 10, fee: 300, rating: 4.7 }],
+};
+
 function SymptomChecker() {
   const [symptoms, setSymptoms] = useState('');
   const [result, setResult] = useState(null);
+  const [suggestedDoctors, setSuggestedDoctors] = useState([]);
   const [isListening, setIsListening] = useState(false);
+  const [language, setLanguage] = useState('en-US'); // Default English
   
-  const mutation = useMutation((text) => aiAPI.analyseSymptoms(text), {
-    onSuccess: (res) => setResult(res.data),
+  const mutation = useMutation((data) => aiAPI.analyseSymptoms(data), {
+    onSuccess: async (res) => {
+      setResult(res.data);
+      // Fetch doctors from backend by department; fall back to mock data
+      const dept = res.data?.recommendedDepartment;
+      if (dept) {
+        try {
+          const doctorRes = await doctorAPI.getAll({ department: dept, limit: 3 });
+          const backendDoctors = doctorRes?.data?.doctors || [];
+          if (backendDoctors.length > 0) {
+            setSuggestedDoctors(backendDoctors.map(d => ({
+              name: `Dr. ${d.name.first} ${d.name.last}`,
+              spec: d.specialization,
+              exp: d.experience,
+              fee: d.consultationFee,
+              rating: d.ratings?.average || 4.5,
+              id: d._id,
+            })));
+          } else {
+            // Use mock data as fallback
+            const key = Object.keys(MOCK_DOCTORS).find(k => k.toLowerCase() === dept.toLowerCase()) || 'General Medicine';
+            setSuggestedDoctors(MOCK_DOCTORS[key] || MOCK_DOCTORS['General Medicine']);
+          }
+        } catch {
+          const key = Object.keys(MOCK_DOCTORS).find(k => k.toLowerCase() === dept.toLowerCase()) || 'General Medicine';
+          setSuggestedDoctors(MOCK_DOCTORS[key] || MOCK_DOCTORS['General Medicine']);
+        }
+      }
+    },
     onError: (err) => toast.error(err.message),
   });
 
@@ -114,7 +158,7 @@ function SymptomChecker() {
     const recognition = new SpeechRecognition();
     recognition.continuous = false;
     recognition.interimResults = false;
-    recognition.lang = 'en-US';
+    recognition.lang = language; // Use selected language
 
     recognition.onstart = () => setIsListening(true);
     
@@ -141,13 +185,23 @@ function SymptomChecker() {
         <h3 className="font-bold text-slate-700 flex items-center gap-2">
           <Icons.Chat /> AI Symptom Checker
         </h3>
-        <button 
-          onClick={handleVoiceInput}
-          className={`p-2 rounded-full transition-colors ${isListening ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-slate-100 text-slate-500 hover:bg-primary-100 hover:text-primary-600'}`}
-          title="Speak your symptoms"
-        >
-          <Icons.Microphone />
-        </button>
+        <div className="flex items-center gap-3">
+          <select 
+            className="text-xs border border-slate-200 rounded px-2 py-1 outline-none text-slate-600 bg-white"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+          >
+            <option value="en-US">English</option>
+            <option value="te-IN">Telugu (తెలుగు)</option>
+          </select>
+          <button 
+            onClick={handleVoiceInput}
+            className={`p-2 rounded-full transition-colors ${isListening ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-slate-100 text-slate-500 hover:bg-primary-100 hover:text-primary-600'}`}
+            title="Speak your symptoms"
+          >
+            <Icons.Microphone />
+          </button>
+        </div>
       </div>
       <textarea
         className="input-field w-full h-24 resize-none mb-3 placeholder:text-slate-400"
@@ -157,28 +211,67 @@ function SymptomChecker() {
       />
       <button 
         className="btn-primary w-full shadow-sm shadow-primary-500/30 shrink-0"
-        onClick={() => mutation.mutate(symptoms)}
+        onClick={() => { setSuggestedDoctors([]); mutation.mutate({ symptoms, language: language === 'te-IN' ? 'Telugu' : 'English' }); }}
         disabled={mutation.isLoading || !symptoms.trim()}
       >
         {mutation.isLoading ? 'Analysing...' : 'Analyse Symptoms'}
       </button>
 
       {result && (
-        <div className="mt-4 p-4 bg-slate-50 border border-slate-100 rounded-lg text-sm flex-1 overflow-y-auto">
-          <div className="flex justify-between items-start mb-2 border-b border-slate-200 pb-2">
-            <div>
-              <p className="font-bold text-slate-800 text-base">{result.condition}</p>
-              <p className="text-primary-600 font-medium text-xs uppercase tracking-wide">Dept: {result.recommendedDepartment}</p>
+        <div className="mt-4 flex-1 overflow-y-auto space-y-4">
+          {/* AI Result Card */}
+          <div className="p-4 bg-slate-50 border border-slate-100 rounded-lg text-sm">
+            <div className="flex justify-between items-start mb-2 border-b border-slate-200 pb-2">
+              <div>
+                <p className="font-bold text-slate-800 text-base">{result.condition}</p>
+                <p className="text-primary-600 font-medium text-xs uppercase tracking-wide">Dept: {result.recommendedDepartment}</p>
+              </div>
+              <span className={`px-2 py-1 rounded text-xs font-bold uppercase tracking-wide ${
+                result.urgency === 'emergency' ? 'bg-red-100 text-red-700' :
+                result.urgency === 'urgent' ? 'bg-amber-100 text-amber-700' :
+                'bg-emerald-100 text-emerald-700'
+              }`}>
+                {result.urgency}
+              </span>
             </div>
-            <span className={`px-2 py-1 rounded text-xs font-bold uppercase tracking-wide ${
-              result.urgency === 'emergency' ? 'bg-red-100 text-red-700' :
-              result.urgency === 'urgent' ? 'bg-amber-100 text-amber-700' :
-              'bg-emerald-100 text-emerald-700'
-            }`}>
-              {result.urgency}
-            </span>
+            <p className="text-slate-600 leading-relaxed text-xs sm:text-sm">{result.advice}</p>
           </div>
-          <p className="text-slate-600 leading-relaxed text-xs sm:text-sm">{result.advice}</p>
+
+          {/* Suggested Doctors */}
+          {suggestedDoctors.length > 0 && (
+            <div>
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1">
+                <svg className="w-3.5 h-3.5 text-primary-500" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/></svg>
+                Suggested Doctors for {result.recommendedDepartment}
+              </p>
+              <div className="space-y-2">
+                {suggestedDoctors.map((doc, idx) => (
+                  <div key={idx} className="bg-white border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-3 hover:border-primary-300 hover:shadow-sm transition-all">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                        {doc.name.replace('Dr. ', '').charAt(0)}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-800 text-sm truncate">{doc.name}</p>
+                        <p className="text-xs text-slate-500 truncate">{doc.spec} · {doc.exp} yrs exp</p>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span className="text-xs text-amber-500 font-medium">★ {doc.rating}</span>
+                          <span className="text-xs text-slate-400">·</span>
+                          <span className="text-xs font-semibold text-emerald-700">₹{doc.fee}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <a
+                      href="/patient/appointments"
+                      className="shrink-0 bg-primary-600 hover:bg-primary-700 text-white text-xs px-3 py-1.5 rounded-lg font-medium transition-colors"
+                    >
+                      Book
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -187,7 +280,7 @@ function SymptomChecker() {
 
 function QuickAppointment() {
   const { data: doctorsData } = useQuery('doctors', () => doctorAPI.getAll());
-  const doctors = doctorsData?.data || [];
+  const doctors = doctorsData?.data?.doctors || [];
   
   const [form, setForm] = useState({ doctorId: '', date: '', timeStart: '10:00', reason: '' });
   const queryClient = useQueryClient();
@@ -448,7 +541,7 @@ export default function PatientDashboard() {
   });
   
   // Find a mock upcoming appointment for today to show the tracker
-  const myAppointments = data?.data || [];
+  const myAppointments = data?.data?.appointments || [];
   const upcomingAppt = myAppointments.length > 0 ? myAppointments[0] : null;
 
   return (

@@ -22,6 +22,10 @@ const NAV_ITEMS = {
     { to: '/doctor',          icon: <FaHome />,   label: 'Dashboard' },
     { to: '/doctor/patients', icon: <FaUsers />,  label: 'My Patients' },
   ],
+  staff: [
+    { to: '/staff', icon: <FaHome />,        label: 'Dashboard' },
+    { to: '/staff', icon: <FaCalendarAlt />, label: 'Appointments' },
+  ],
   admin: [
     { to: '/admin',       icon: <FaHome />,    label: 'Dashboard' },
     { to: '/admin/users', icon: <FaUsers />,   label: 'Manage Users' },

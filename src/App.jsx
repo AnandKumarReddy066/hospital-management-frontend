@@ -21,6 +21,9 @@ import AIChatbotPage      from './pages/patient/AIChatbot';
 import DoctorDashboard    from './pages/doctor/Dashboard';
 import MyPatientsPage     from './pages/doctor/MyPatients';
 
+// Pages — Staff
+import StaffDashboard     from './pages/staff/Dashboard';
+
 // Pages — Admin
 import AdminDashboard     from './pages/admin/Dashboard';
 import ManageUsers        from './pages/admin/ManageUsers';
@@ -56,6 +59,11 @@ export default function App() {
       <Route element={<ProtectedRoute allowedRoles={['doctor']}><DashboardLayout /></ProtectedRoute>}>
         <Route path="/doctor"          element={<DoctorDashboard />} />
         <Route path="/doctor/patients" element={<MyPatientsPage />} />
+      </Route>
+
+      {/* Staff routes */}
+      <Route element={<ProtectedRoute allowedRoles={['staff']}><DashboardLayout /></ProtectedRoute>}>
+        <Route path="/staff" element={<StaffDashboard />} />
       </Route>
 
       {/* Admin routes */}
